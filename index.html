@@ -233,9 +233,9 @@ const DAYS = [
 ];
 const CHALLENGE = {
  '24':['ספרתי כמה מטוסים ראיתי בשדה התעופה','מצאתי על לוח הטיסות את הטיסה שלנו ואמרתי מה מספר השער'],
- '25':['ירדתי במגלשה עם אבא או אמא','למדתי לספור עד 5 בגרמנית: eins, zwei, drei, vier, fünf'],
- '26':['מצאתי 5 קישוטים בצורת כוכב בשוק','חישבתי כמה עולה משהו שקנינו, בעזרת הורה'],
- '27':['ציירתי את הטירה כמו שראיתי אותה','קראתי שלט באנגלית או בגרמנית ליד הטירה ותרגמתי להורים'],
+ '25':['ירדתי במגלשה עם אמא','למדתי לספור עד 5 בגרמנית: eins, zwei, drei, vier, fünf'],
+ '26':['מצאתי 5 קישוטים בצורת כוכב בשוק','חישבתי כמה עולה משהו שקנינו, בעזרת אמא'],
+ '27':['ציירתי את הטירה כמו שראיתי אותה','קראתי שלט באנגלית או בגרמנית ליד הטירה ותרגמתי לאמא'],
  '28':['בניתי משהו מקוביות וקראתי לו בשם','עזרתי למצוא את הרציף הנכון ברכבת לפי השלטים'],
  '29':['אמרתי לכל אחד במשפחה מה החיה האהובה עליי','הזמנתי משהו לבד בגרמנית או באנגלית בשוק'],
  '30':['עזרתי לסחוב משהו קטן שלי עד המטוס','כתבתי רשימה של 5 דברים שלמדתי בטיול'],
@@ -250,10 +250,12 @@ function dayMissions(d){
   const list=[];
   ROUTINE.forEach((r,i)=>list.push({k:'r'+i,e:r[0],t:r[1],p:r[2],g:r[3]}));
   d.m.forEach((r,i)=>list.push({k:'a'+i,e:r[0],t:r[1],p:r[2],g:'adv'}));
-  const ch=CHALLENGE[d.id];if(ch){const big=(S.kids[S.cur].age||6)>=8;list.push({k:'c'+(big?1:0),e:big?'🏅':'🌟',t:big?ch[1]:ch[0],p:15,g:'ch'})}
+  const c=chalFor(S.cur,d.id);if(c.t)list.push({k:'c'+(c.big?1:0),e:c.big?'🏅':'🌟',t:c.t,p:c.p,g:'ch'});
   if(d.id==='24'||d.id==='30') FLIGHT.forEach((r,i)=>list.push({k:'f'+i,e:r[0],t:r[1],p:r[2],g:'flight'}));
   return list;
 }
+function chalFor(k,d){const big=((S.kids[k]||{}).age||6)>=8,ch=CHALLENGE[d]||['',''],o=(S.chal||{})[k+'|'+d]||{};
+ return {big,t:(o.t!=null?o.t:ch[big?1:0]).trim(),p:o.p!=null?o.p:15,def:ch[big?1:0]}}
 const DEFAULT_CHEST = {
  '24':'בוחרים ממתק אחד לטיסה הבאה 🍬','25':'עוד 15 דקות במגלשות מחר בבוקר 🌊','26':'בוחרים את השיר הראשון באוטו 🎵',
  '27':'בוחרים קינוח בארוחת הערב 🍦','28':'יושבים ליד החלון ברכבת 🚆','29':'בוחרים משהו מתוק בשוק 🍭','30':'מספרים לסבא וסבתא על הטיול ראשונים 📞'};
@@ -324,7 +326,7 @@ const GAME_CAP = 30; // max points per kid per day from games
 /* ---------- state ---------- */
 const KEY='bavaria-passport-v2';
 const fresh=()=>({kids:[{name:'שקד',e:'👧',age:6},{name:'נדב',e:'👦',age:9}],cur:0,day:null,done:{},chest:{},bonus:[],buys:[],
- chestPrize:{...DEFAULT_CHEST},shop:DEFAULT_SHOP.map(x=>({...x})),thresh:60,pin:'1234',game:{},bingo:{},learned:{},color:{},colorDone:{},tab:'home'});
+ chestPrize:{...DEFAULT_CHEST},shop:DEFAULT_SHOP.map(x=>({...x})),thresh:60,pin:'1234',start:[0,0],chal:{},game:{},bingo:{},learned:{},color:{},colorDone:{},tab:'home'});
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){S=fresh()}
 S=Object.assign(fresh(),S);
@@ -342,7 +344,8 @@ function missionPts(k,d){const day=DAYS.find(x=>x.id===d);const done=S.done[dk(k
 function gamePts(k,d){return (S.game[dk(k,d)]||0)}
 function bonusPts(k,d){return S.bonus.filter(b=>b.k===k&&(d==null||b.d===d)).reduce((s,b)=>s+b.p,0)}
 function dayPts(k,d){return missionPts(k,d)+gamePts(k,d)+bonusPts(k,d)}
-function totalPts(k){return DAYS.reduce((s,d)=>s+missionPts(k,d.id)+gamePts(k,d.id),0)+bonusPts(k)}
+function startPts(k){return +((S.start||[])[k])||0}
+function totalPts(k){return startPts(k)+DAYS.reduce((s,d)=>s+missionPts(k,d.id)+gamePts(k,d.id),0)+bonusPts(k)}
 function spent(k){return S.buys.filter(b=>b.k===k).reduce((s,b)=>s+b.c,0)}
 function avail(k){return totalPts(k)-spent(k)}
 function addGame(p,msg){const key=dk(S.cur,S.day);const have=S.game[key]||0;const g=Math.min(p,GAME_CAP-have);
@@ -380,7 +383,7 @@ const ICONS={
  parent:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.2c1.3-2 3.2-3 5.5-3s4.2 1 5.5 3"/></svg>',
 };
 const AV_BG=['#ffe1e8','#dcebff'];
-const TITLES={home:'היום שלי',missions:'משימות',games:'משחקים',shop:'חנות פרסים',parent:'אזור הורים'};
+const TITLES={home:'היום שלי',missions:'משימות',games:'משחקים',shop:'חנות פרסים',parent:'האזור של אמא'};
 
 /* ---------- header ---------- */
 function header(){
@@ -390,7 +393,7 @@ function header(){
  <div class="ttl">${TITLES[S.tab]||''}</div><div class="sub">דרכון ההרפתקאות · בוואריה · <bdi dir="ltr">24.12–30.12</bdi></div><div class="mtn">${MTN}</div></header>
  <div class="kids">${kids}</div>`;
  document.querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>{S.cur=+b.dataset.kid;save();if(S.tab==='games'&&G.view){G={view:G.view}};render(true)});
- $('#lockbtn').onclick=()=>parent?(parent=false,render(),toast('מצב הורים כובה')):askPin(()=>{parent=true;S.tab='parent';render()});
+ $('#lockbtn').onclick=()=>parent?(parent=false,render(),toast('יצאת מהאזור של אמא')):askPin(()=>{parent=true;S.tab='parent';render()});
 }
 function daysBar(){return `<div class="days">${DAYS.map(d=>`<button class="day ${d.id===S.day?'on':''}" data-day="${d.id}"><small>דצמ'</small><b>${d.id}</b><i>${d.icon}</i></button>`).join('')}</div>`}
 function bindDays(){document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{S.day=b.dataset.day;save();render(true)})}
@@ -435,7 +438,7 @@ function bindHome(){
  const c=$('#chest');if(c)c.onclick=()=>{
   const key=dk(S.cur,S.day);if(S.chest[key]){return}
   if(dayPts(S.cur,S.day)<S.thresh){toast('עוד קצת! ממשיכים לאסוף ⭐');return}
-  const prize=S.chestPrize[S.day]||'הפתעה מההורים!';
+  const prize=S.chestPrize[S.day]||'הפתעה מאמא!';
   modal(`<div class="chestopen">🎁</div><h2>תיבת האוצר של ${esc(kidName(S.cur))} נפתחה!</h2><p style="font-size:20px">${esc(prize)}</p><button class="btn gold" id="ok">יששש! 🎉</button>`,m=>m.querySelector('#ok').onclick=closeModal);
   S.chest[key]=prize;save();confetti();render(true);
  };
@@ -445,13 +448,13 @@ function shop(){
  const k=S.cur,a=avail(k);
  return `<div class="sect"><h2>הפרסים הגדולים</h2><span>ל${esc(kidName(k))}: <span class="coin"></span> ${a}</span></div>
  <div class="prods">${S.shop.map((p,i)=>`<div class="prod"><div class="ped"><span class="pe">${p.e}</span></div><div class="pt">${esc(p.t)}</div><div class="pr"><span class="coin"></span>${p.c}</div>${a>=p.c?`<button class="buy" data-buy="${i}">קנה</button>`:`<span class="buy off">עוד ${p.c-a}</span>`}</div>`).join('')}</div>
- <div class="muted" style="margin:10px 4px 0">כל קנייה צריכה אישור של הורה 🔒</div>
+ <div class="muted" style="margin:10px 4px 0">כל קנייה צריכה אישור של אמא 🔒</div>
  ${S.buys.filter(b=>b.k===k).length?`<div class="card"><h2>🎁 מה כבר קיבלתי</h2>`+S.buys.filter(b=>b.k===k).map(b=>`<div class="hist">✅ ${esc(b.t)} (${b.c})</div>`).join('')+'</div>':''}
- <div class="card"><h2>📊 הטבלה שלנו</h2>${S.kids.map((x,i)=>`<div class="shop"><span class="e">${x.e}</span><span class="t"><b>${esc(kidName(i))}</b><br><span class="muted">נאספו ${totalPts(i)} · נוצלו ${spent(i)} · ${Object.keys(S.chest).filter(c=>c.startsWith(i+'|')).length} תיבות אוצר</span></span><span class="c"><span class="coin"></span> ${avail(i)}</span></div>`).join('')}</div>`;
+ <div class="card"><h2>📊 הטבלה שלנו</h2>${S.kids.map((x,i)=>`<div class="shop"><span class="e">${x.e}</span><span class="t"><b>${esc(kidName(i))}</b><br><span class="muted">${startPts(i)?'מהבית '+startPts(i)+' · ':''}נאספו ${totalPts(i)-startPts(i)} · נוצלו ${spent(i)} · ${Object.keys(S.chest).filter(c=>c.startsWith(i+'|')).length} תיבות אוצר</span></span><span class="c"><span class="coin"></span> ${avail(i)}</span></div>`).join('')}</div>`;
 }
 function bindShop(){document.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{
  const p=S.shop[+b.dataset.buy];
- askPin(()=>{S.buys.push({k:S.cur,t:p.t,c:p.c,at:Date.now()});save();confetti();toast('תתחדשו! 🎉');render()},`אישור הורה: ${p.e} ${p.t}`);
+ askPin(()=>{S.buys.push({k:S.cur,t:p.t,c:p.c,at:Date.now()});save();confetti();toast('תתחדשו! 🎉');render()},`אישור של אמא: ${p.e} ${p.t}`);
 })}
 
 /* ---------- games ---------- */
@@ -604,17 +607,31 @@ function confirmInline(){return true}
 /* ---------- parent ---------- */
 function askPin(ok,title){let v='';
  const draw=m=>{m.querySelector('.dots').textContent='●'.repeat(v.length)+'○'.repeat(4-v.length)};
- modal(`<h2>👨‍👩‍👧 ${esc(title||'אזור הורים')}</h2><div class="muted">הקלידו את הקוד של ההורים</div><div class="dots"></div>
+ modal(`<h2>👩‍👧‍👦 ${esc(title||'האזור של אמא')}</h2><div class="muted">אמא מקלידה את הקוד שלה</div><div class="dots"></div>
  <div class="pin">${[1,2,3,4,5,6,7,8,9,'✕',0,'⌫'].map(x=>`<button data-p="${x}">${x}</button>`).join('')}</div>`,m=>{draw(m);
   m.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const x=b.dataset.p;if(x==='✕')return closeModal();if(x==='⌫')v=v.slice(0,-1);else v+=x;draw(m);
    if(v.length===4){if(v===S.pin){closeModal();ok()}else{toast('קוד שגוי');v='';draw(m)}}})})}
 function parentScr(){
- if(!parent)return `<div class="card"><h2>🔒 אזור הורים</h2><p class="muted">כאן מגדירים שמות, פרסים ובונוסים. קוד ברירת מחדל: 1234 (כדאי להחליף).</p><button class="btn" id="unlock">כניסה</button></div>`;
+ if(!parent)return `<div class="card"><h2>🔒 האזור של אמא</h2><p class="muted">כאן אמא נותנת ומורידה נקודות, עורכת את האתגרים היומיים ואת הפרסים.</p><button class="btn" id="unlock">כניסה</button></div>`;
  const k=S.cur;
- return `<div class="card parent"><h2>⭐ בונוס מהיר ל${esc(kidName(k))}</h2><div class="muted">על התנהגות יפה, המילה בגרמנית, עזרה לאח/ות…</div>
- <div class="row" style="margin-top:10px"><button class="btn sm" data-bo="5">+5</button><button class="btn sm" data-bo="10">+10</button><button class="btn sm" data-bo="20">+20</button><button class="btn red sm" data-bo="-5">‎−5</button></div>
- <input class="field" id="bonusWhy" placeholder="על מה? (לא חובה)">
- ${S.bonus.filter(b=>b.k===k).slice(-5).reverse().map(b=>`<div class="hist">${b.p>0?'+':''}${b.p} · ${b.d}.12 ${esc(b.w||'')}</div>`).join('')}
+ const hist=[...S.bonus.filter(b=>b.k===k).map((b,i)=>({at:b.at||0,ix:S.bonus.indexOf(b),kind:'b',p:b.p,w:b.w,d:b.d})),
+  ...S.buys.filter(b=>b.k===k).map(b=>({at:b.at||0,ix:S.buys.indexOf(b),kind:'s',p:-b.c,w:b.t}))].sort((a,b)=>b.at-a.at).slice(0,8);
+ return `<div class="card parent"><h2>⭐ נקודות</h2>
+ <div class="row" style="margin-top:6px">${S.kids.map((x,i)=>`<button class="btn sm ${i===k?'':'ghost'}" data-pk="${i}">${x.e} ${esc(kidName(i))} · ${avail(i)}</button>`).join('')}</div>
+ <div class="muted" style="margin-top:8px">ל${esc(kidName(k))} יש עכשיו <b>${avail(k)}</b> נקודות</div>
+ <h3>➕ נותנים נקודות</h3><div class="muted">על התנהגות יפה, מילה בגרמנית, עזרה…</div>
+ <div class="row" style="margin-top:8px"><button class="btn sm" data-bo="5">+5</button><button class="btn sm" data-bo="10">+10</button><button class="btn sm" data-bo="20">+20</button></div>
+ <div class="row" style="margin-top:8px"><input class="field" style="flex:0 0 90px" type="number" min="1" id="giveN" placeholder="כמה"><input class="field" style="flex:1" id="bonusWhy" placeholder="על מה? (לא חובה)"><button class="btn sm" id="give">הוספה</button></div>
+ <h3>➖ מורידים נקודות</h3><div class="muted">על משהו שקנו בטיול, או כשצריך</div>
+ <div class="row" style="margin-top:8px"><input class="field" style="flex:0 0 90px" type="number" min="1" id="takeN" placeholder="כמה"><input class="field" style="flex:1" id="takeWhy" placeholder="על מה? למשל: גלידה בשוק"><button class="btn red sm" id="take">הורדה</button></div>
+ ${hist.length?'<h3>אחרונים</h3>'+hist.map(h=>`<div class="hist">${h.p>0?'+':''}${h.p} · ${esc(h.w||(h.kind==='b'?'בונוס':''))}${h.d?' · '+h.d+'.12':''} <button class="btn ghost sm" data-undo="${h.kind}${h.ix}">ביטול</button></div>`).join(''):''}
+ </div>
+ <div class="card parent"><h2>🏦 נקודות מלפני הטיול</h2><div class="muted">כמה נקודות כל אחד אסף בבית לפני שיצאנו. הן נכנסות ליתרה.</div>
+ ${S.kids.map((x,i)=>`<label class="l">${x.e} ${esc(kidName(i))}</label><input class="field" type="number" min="0" data-sp="${i}" value="${startPts(i)}">`).join('')}
+ </div>
+ <div class="card parent"><h2>🎯 האתגר היומי</h2><div class="muted">אפשר לשנות את האתגר של כל ילד בכל יום. שדה ריק = אין אתגר באותו יום.</div>
+ ${DAYS.map(d=>`<label class="l">${d.icon} ${d.date} – ${d.title}</label>`+S.kids.map((x,i)=>{const c=chalFor(i,d.id);return `<div class="row" style="margin-top:4px"><span style="flex:0 0 auto;font-size:20px">${x.e}</span><input class="field" style="flex:1" data-ct="${i}|${d.id}" value="${esc(c.t)}" placeholder="${esc(kidName(i))}: אין אתגר"><input class="field" style="flex:0 0 64px" type="number" min="0" data-cpt="${i}|${d.id}" value="${c.p}" title="נקודות"></div>`}).join('')).join('')}
+ <button class="btn ghost sm" id="chalReset" style="margin-top:10px">החזרת האתגרים המקוריים</button>
  </div>
  <div class="card parent"><h2>👧👦 הילדים</h2>${S.kids.map((x,i)=>`<label class="l">ילד/ה ${i+1}</label><div class="row"><input class="field" style="flex:2" data-kn="${i}" value="${esc(x.name)}" placeholder="שם"><input class="field" style="flex:1" data-ke="${i}" value="${x.e}"><input class="field" style="flex:1" type="number" data-ka="${i}" value="${x.age}" placeholder="גיל"></div>`).join('')}</div>
  <div class="card parent"><h2>🧰 תיבות האוצר היומיות</h2><label class="l">כמה נקודות ביום פותחות תיבה</label><input class="field" type="number" id="thresh" value="${S.thresh}">
@@ -624,15 +641,27 @@ function parentScr(){
  <button class="btn ghost sm" id="addp" style="margin-top:10px">+ פרס חדש</button>
  ${S.buys.length?'<h3>פרסים שנקנו</h3>'+S.buys.map((b,i)=>`<div class="hist">${esc(kidName(b.k))}: ${esc(b.t)} (⭐${b.c}) <button class="btn ghost sm" data-ub="${i}">ביטול</button></div>`).join(''):''}</div>
  <div class="card parent"><h2>⚙️ הגדרות וגיבוי</h2>
- <label class="l">קוד הורים חדש (4 ספרות)</label><div class="row"><input class="field" style="flex:1" id="newpin" inputmode="numeric" maxlength="4"><button class="btn sm" id="setpin">שמירה</button></div>
+ <label class="l">קוד חדש לאמא (4 ספרות)</label><div class="row"><input class="field" style="flex:1" id="newpin" inputmode="numeric" maxlength="4"><button class="btn sm" id="setpin">שמירה</button></div>
  <label class="l">גיבוי – העתיקו את הקוד ושמרו בפתקים</label><textarea class="field" id="bk" rows="3" readonly>${btoa(unescape(encodeURIComponent(JSON.stringify(S))))}</textarea>
  <label class="l">שחזור מגיבוי</label><textarea class="field" id="rs" rows="2" placeholder="הדביקו כאן קוד גיבוי"></textarea>
  <div class="row" style="margin-top:8px"><button class="btn sm" id="restore">שחזור</button><button class="btn red sm" id="reset">איפוס כל המשחק</button></div>
- <button class="btn ghost" id="lockout" style="margin-top:14px;width:100%">🔒 יציאה ממצב הורים</button></div>`;
+ <button class="btn ghost" id="lockout" style="margin-top:14px;width:100%">🔒 יציאה מהאזור של אמא</button></div>`;
 }
 function bindParent(){
  const u=$('#unlock');if(u){u.onclick=()=>askPin(()=>{parent=true;render()});return}
- document.querySelectorAll('[data-bo]').forEach(b=>b.onclick=()=>{const p=+b.dataset.bo;S.bonus.push({k:S.cur,d:S.day,p,w:$('#bonusWhy').value});save();if(p>0)confetti();toast((p>0?'+':'')+p+' ל'+kidName(S.cur));render(true)});
+ const give=p=>{if(!(p>0))return toast('כמה נקודות?');S.bonus.push({k:S.cur,d:S.day,p,w:$('#bonusWhy').value.trim(),at:Date.now()});save();confetti();toast('+'+p+' ל'+kidName(S.cur));render(true)};
+ document.querySelectorAll('[data-bo]').forEach(b=>b.onclick=()=>give(+b.dataset.bo));
+ $('#give').onclick=()=>give(Math.round(+$('#giveN').value));
+ $('#take').onclick=()=>{const c=Math.round(+$('#takeN').value);if(!(c>0))return toast('כמה נקודות להוריד?');
+  if(c>avail(S.cur))return toast('ל'+kidName(S.cur)+' יש רק '+avail(S.cur)+' נקודות');
+  S.buys.push({k:S.cur,t:$('#takeWhy').value.trim()||'הורדת נקודות',c,at:Date.now()});save();toast('−'+c+' ל'+kidName(S.cur));render(true)};
+ document.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{S.cur=+b.dataset.pk;save();render(true)});
+ document.querySelectorAll('[data-undo]').forEach(b=>b.onclick=()=>{const t=b.dataset.undo[0],i=+b.dataset.undo.slice(1);(t==='b'?S.bonus:S.buys).splice(i,1);save();render(true)});
+ document.querySelectorAll('[data-sp]').forEach(el=>el.onchange=()=>{S.start=S.start||[0,0];S.start[+el.dataset.sp]=Math.max(0,Math.round(+el.value)||0);save();render(true)});
+ const setChal=(key,f,v)=>{S.chal=S.chal||{};S.chal[key]=Object.assign({},S.chal[key],{[f]:v});save()};
+ document.querySelectorAll('[data-ct]').forEach(el=>el.onchange=()=>{setChal(el.dataset.ct,'t',el.value);toast('האתגר נשמר')});
+ document.querySelectorAll('[data-cpt]').forEach(el=>el.onchange=()=>{setChal(el.dataset.cpt,'p',Math.max(0,Math.round(+el.value)||0))});
+ $('#chalReset').onclick=()=>{S.chal={};save();toast('האתגרים חזרו למקור');render(true)};
  const on=(sel,fn)=>document.querySelectorAll(sel).forEach(el=>el.onchange=()=>{fn(el);save();header()});
  on('[data-kn]',el=>S.kids[el.dataset.kn].name=el.value.trim());on('[data-ke]',el=>S.kids[el.dataset.ke].e=el.value.trim()||'🙂');on('[data-ka]',el=>S.kids[el.dataset.ka].age=+el.value||6);
  on('#thresh',el=>S.thresh=Math.max(5,+el.value||60));on('[data-cp]',el=>S.chestPrize[el.dataset.cp]=el.value);
@@ -648,7 +677,7 @@ function bindParent(){
 }
 
 /* ---------- render ---------- */
-const TABS=[['home','היום שלי'],['missions','משימות'],['games','משחקים'],['shop','חנות'],['parent','הורים']];
+const TABS=[['home','היום שלי'],['missions','משימות'],['games','משחקים'],['shop','חנות'],['parent','אמא']];
 function render(keepScroll){
  const y=scrollY;
  $('#app').innerHTML='<div id="hdr"></div><div id="main"></div>';header();
